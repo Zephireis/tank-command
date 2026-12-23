@@ -3,9 +3,11 @@
 Ever wanted to play both **Tankpit** and **uTanks** at the same time and stay in Discord chat? Now you can!
 
 **Tank Command** is a lightweight desktop client that puts Tankpit and uTanks side-by-side in always-alive tabs alongside a resizable Discord relay chat, quick tactical macros, and a unified live in-game message feed.
+<img width="1916" height="1010" alt="image" src="https://github.com/user-attachments/assets/b502d8d6-f101-4ec8-87c7-cdd274ee0c29" />
+<img width="1919" height="1009" alt="Screenshot 2026-12-22 205316" src="https://github.com/user-attachments/assets/31d46fef-e2be-4f27-b307-33f2719790ac" />
 
-![Tankpit view in Tank Command](image_9a6a7a.jpg)
-![uTanks view in Tank Command](image_9ad989.jpg)
+
+
 
 ---
 
