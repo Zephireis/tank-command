@@ -1,0 +1,9 @@
+node_modules/ 
+dist/ 
+out/ 
+*.asar 
+*.exe 
+*.zip 
+.env 
+.env.* 
+!.env.example

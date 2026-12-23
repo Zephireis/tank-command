@@ -1,0 +1,16 @@
+{
+  "name": "tankpit-utanks-client",
+  "version": "2.0.0",
+  "description": "Tankpit & uTanks desktop client with cPanel Discord relay, quick macros, and Tankpit API integration",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron ."
+  },
+  "dependencies": {
+    "discord-rpc": "^4.0.1",
+    "electron": "^31.0.0",
+    "electron-updater": "^6.8.11",
+    "socket.io-client": "^4.7.5",
+    "tesseract.js": "^7.0.0"
+  }
+}

@@ -1,0 +1,1285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Tankpit &amp; uTanks Client</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      scrollbar-width: thin;
+      scrollbar-color: #3f4147 transparent;
+    }
+
+    /* Custom Scrollbars (Everywhere) */
+    *::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    *::-webkit-scrollbar-track {
+      background: transparent;
+      border-radius: 4px;
+    }
+    *::-webkit-scrollbar-thumb {
+      background: #3f4147;
+      border-radius: 4px;
+      border: 1px solid #1e1f22;
+    }
+    *::-webkit-scrollbar-thumb:hover {
+      background: #5865f2;
+    }
+    *::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+
+    body {
+      display: flex;
+      height: 100vh;
+      background: #141517;
+      color: #f2f3f5;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      overflow: hidden;
+    }
+
+    /* Game Area (Full Height) */
+    #game-pane {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background: #000;
+      min-width: 0;
+    }
+    #toolbar {
+      height: 44px;
+      background: #232428;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      font-size: 13px;
+      border-bottom: 1px solid #18191c;
+      user-select: none;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .toolbar-group { display: flex; align-items: center; gap: 6px; }
+    #session-timer {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      color: #949ba4;
+      background: #1a1b1e;
+      border: 1px solid #2b2d31;
+      padding: 4px 8px;
+      border-radius: 6px;
+    }
+    #toolbar button {
+      background: #313338;
+      color: #dbdee1;
+      border: 1px solid #3f4147;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 500;
+      transition: all 0.15s ease;
+    }
+    #toolbar button:hover { background: #3f4147; color: #fff; }
+    #toolbar button.primary {
+      background: #5865f2;
+      border-color: #5865f2;
+      color: #fff;
+    }
+    #toolbar button.primary:hover { background: #4752c4; }
+    #toolbar button.active,
+    #toolbar button.game-tab.active {
+      background: #23a55a;
+      border-color: #23a55a;
+      color: #fff;
+    }
+
+    /* Game Tab Alert Badge */
+    #toolbar button.game-tab {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+    }
+    .tab-alert {
+      display: none;
+      background: #fff;
+      color: #da373c;
+      font-size: 9px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 10px;
+      line-height: 1.2;
+      animation: hit-pulse 0.7s ease-in-out infinite alternate;
+    }
+    #toolbar button.game-tab.has-alert {
+      background: #da373c;
+      border-color: #da373c;
+      color: #fff;
+    }
+    #toolbar button.game-tab.has-alert .tab-alert {
+      display: inline-block;
+    }
+    @keyframes hit-pulse {
+      from { opacity: 1; transform: scale(1); }
+      to { opacity: 0.75; transform: scale(1.08); }
+    }
+
+    /* Always-alive Stacked Game Webviews */
+    #game-views {
+      flex: 1;
+      position: relative;
+      width: 100%;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .game-view {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: none;
+      visibility: hidden;
+      pointer-events: none;
+      z-index: 0;
+    }
+    .game-view.active {
+      visibility: visible;
+      pointer-events: auto;
+      z-index: 1;
+    }
+
+    /* Right Sidebar */
+    #sidebar-pane {
+      width: 380px;
+      background: #1e1f22;
+      border-left: 1px solid #141517;
+      display: flex;
+      flex-direction: column;
+      transition: width 0.2s ease;
+      flex-shrink: 0;
+    }
+    #sidebar-pane.collapsed { width: 0; border-left: none; overflow: hidden; }
+
+    /* Sidebar Header */
+    #sidebar-header {
+      display: flex;
+      align-items: center;
+      height: 44px;
+      padding: 0 12px;
+      background: #232428;
+      border-bottom: 1px solid #18191c;
+      font-size: 13px;
+      font-weight: 700;
+      color: #fff;
+      flex-shrink: 0;
+      user-select: none;
+    }
+
+    /* Chat & Log Container (RESIZABLE SPLIT) */
+    #tab-discord {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* Top Half of Sidebar: Discord Chat */
+    #discord-top-section {
+      flex: 1 1 0;
+      display: flex;
+      flex-direction: column;
+      min-height: 110px;
+      overflow: hidden;
+    }
+
+    /* Hide either pane completely while giving the other full height */
+    #discord-top-section.hidden-pane,
+    #game-feed-panel.hidden-pane {
+      display: none;
+    }
+
+    /* Draggable split handle between Discord chat and In-Game Messages */
+    #chat-splitter {
+      height: 8px;
+      background: #232428;
+      border-top: 1px solid #141517;
+      border-bottom: 1px solid #141517;
+      cursor: ns-resize;
+      position: relative;
+      flex-shrink: 0;
+      user-select: none;
+      touch-action: none;
+    }
+    #chat-splitter::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 38px;
+      height: 3px;
+      border-radius: 999px;
+      background: #4e5058;
+      transform: translate(-50%, -50%);
+    }
+    #chat-splitter:hover::after,
+    #chat-splitter.dragging::after {
+      background: #5865f2;
+    }
+
+    /* Discord Bar */
+    .discord-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 10px;
+      background: #1a1b1e;
+      border-bottom: 1px solid #2b2d31;
+      font-size: 12px;
+      font-weight: 600;
+      color: #dbdee1;
+      flex-shrink: 0;
+      gap: 6px;
+    }
+    .discord-bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .discord-bar button {
+      background: #313338;
+      border: 1px solid #3f4147;
+      color: #dbdee1;
+      cursor: pointer;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 5px;
+      transition: background 0.15s;
+    }
+    .discord-bar button:hover { background: #3f4147; color: #fff; }
+
+    /* Settings */
+    #settings-panel {
+      display: none;
+      padding: 10px;
+      background: #18191c;
+      border-bottom: 1px solid #2b2d31;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    #settings-panel.open { display: flex; }
+    #settings-panel label { font-size: 11px; color: #b5bac1; font-weight: 600; }
+    #settings-panel input {
+      background: #2b2d31;
+      border: 1px solid #3f4147;
+      border-radius: 5px;
+      padding: 6px 8px;
+      color: #fff;
+      font-size: 12px;
+      outline: none;
+    }
+    #settings-panel input:focus { border-color: #5865f2; }
+    #settings-panel button {
+      background: #5865f2;
+      color: #fff;
+      border: none;
+      border-radius: 5px;
+      padding: 6px 10px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 12px;
+    }
+
+    /* Stylized Native Chat Feed */
+    #chat-feed {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: #1e1f22;
+      min-height: 0;
+    }
+    .chat-msg {
+      display: flex;
+      gap: 8px;
+      padding: 5px 7px;
+      border-radius: 6px;
+      border-left: 2px solid transparent;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .chat-msg:hover {
+      background: #2b2d31;
+      border-left-color: #5865f2;
+    }
+    .chat-msg img {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      border: 1px solid #3f4147;
+      background: #2b2d31;
+    }
+    .chat-body { min-width: 0; flex: 1; }
+    .chat-meta {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      margin-bottom: 1px;
+    }
+    .chat-author { font-size: 12px; font-weight: 700; color: #f2f3f5; }
+    .chat-author.bot-name { color: #7c9cff; }
+    .chat-bot-tag {
+      font-size: 9px;
+      background: #5865f2;
+      color: #fff;
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .chat-time { font-size: 10px; color: #80848e; }
+    .chat-text {
+      font-size: 12px;
+      color: #dcdfe4;
+      line-height: 1.4;
+      word-break: break-word;
+    }
+    .chat-text a {
+      color: #58a6ff;
+      text-decoration: none;
+      background: rgba(88, 166, 255, 0.1);
+      padding: 1px 4px;
+      border-radius: 4px;
+    }
+    .chat-text a:hover { text-decoration: underline; }
+    .chat-text blockquote {
+      border-left: 3px solid #23a55a;
+      padding-left: 8px;
+      margin: 4px 0;
+      color: #b5bac1;
+    }
+    .chat-text code {
+      background: #141517;
+      padding: 1px 4px;
+      border-radius: 3px;
+      font-family: monospace;
+      font-size: 11px;
+    }
+    .chat-header-line {
+      font-weight: 700;
+      color: #fff;
+      margin-top: 2px;
+      display: block;
+    }
+    .chat-empty {
+      color: #80848e;
+      font-size: 12px;
+      text-align: center;
+      margin: auto 12px;
+      line-height: 1.5;
+    }
+
+    /* Compact Macros & Send Box */
+    #macro-panel {
+      padding: 8px 10px;
+      background: #232428;
+      border-top: 1px solid #18191c;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .coord-row, #chat-form { display: flex; gap: 5px; }
+    .coord-row input, #chat-input {
+      flex: 1;
+      background: #313338;
+      border: 1px solid #3f4147;
+      border-radius: 5px;
+      padding: 5px 8px;
+      color: #fff;
+      font-size: 12px;
+      outline: none;
+    }
+    .coord-row input:focus, #chat-input:focus { border-color: #5865f2; }
+    .coord-row button {
+      background: #da373c;
+      color: #fff;
+      border: none;
+      border-radius: 5px;
+      padding: 0 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .coord-row button:hover { background: #a12829; }
+    .macro-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+    .macro-buttons button {
+      background: #313338;
+      color: #dbdee1;
+      border: 1px solid #3f4147;
+      padding: 4px 7px;
+      border-radius: 4px;
+      font-size: 10.5px;
+      cursor: pointer;
+    }
+    .macro-buttons button:hover { background: #3f4147; color: #fff; }
+    #send-btn {
+      background: #5865f2;
+      color: #fff;
+      border: none;
+      border-radius: 5px;
+      padding: 0 12px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    #send-btn:hover { background: #4752c4; }
+    #send-feedback { font-size: 10.5px; color: #949ba4; min-height: 12px; }
+
+    /* Bottom Half of Sidebar: Unified Live Game Feed */
+    #game-feed-panel {
+      flex: 1 1 0;
+      background: #141517;
+      display: flex;
+      flex-direction: column;
+      min-height: 110px;
+      overflow: hidden;
+    }
+    #game-feed-header {
+      height: 32px;
+      background: #232428;
+      border-bottom: 1px solid #18191c;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #dbdee1;
+      user-select: none;
+      flex-shrink: 0;
+    }
+    .feed-header-actions {
+      display: flex;
+      gap: 4px;
+    }
+    .feed-header-actions button {
+      background: #313338;
+      color: #dbdee1;
+      border: 1px solid #3f4147;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .feed-header-actions button:hover { background: #3f4147; color: #fff; }
+
+    #game-feed-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 11.5px;
+      min-height: 0;
+    }
+
+    .feed-entry {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 5px 8px;
+      border-radius: 6px;
+      background: #1e1f22;
+      border-left: 3px solid #3f4147;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+    .feed-entry.tankpit-row { border-left-color: #23a55a; }
+    .feed-entry.utanks-row { border-left-color: #5865f2; }
+    .feed-entry.hit-alert {
+      background: rgba(218, 55, 60, 0.16);
+      border-left-color: #da373c;
+    }
+    .feed-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .feed-source {
+      font-size: 9.5px;
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 3px;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+    .feed-source.tankpit { background: #23a55a; color: #fff; }
+    .feed-source.utanks { background: #5865f2; color: #fff; }
+    .feed-entry.hit-alert .feed-source { background: #da373c; color: #fff; }
+    .feed-time {
+      font-size: 9.5px;
+      color: #80848e;
+    }
+    .feed-text {
+      color: #e3e5e8;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="game-pane">
+    <div id="toolbar">
+      <div class="toolbar-group">
+        <button id="tab-btn-tankpit" class="game-tab active" onclick="switchGame('tankpit', this)">
+          Tankpit <span class="tab-alert" id="alert-tankpit">!</span>
+        </button>
+        <button id="tab-btn-utanks" class="game-tab" onclick="switchGame('utanks', this)">
+          uTanks <span class="tab-alert" id="alert-utanks">!</span>
+        </button>
+        <span id="session-timer">00:00:00</span>
+      </div>
+      <div class="toolbar-group">
+        <button onclick="adjustZoom(-0.1)" title="Zoom Out">-</button>
+        <button onclick="resetZoom()" id="zoom-label">100%</button>
+        <button onclick="adjustZoom(0.1)" title="Zoom In">+</button>
+        <button onclick="toggleMute()" id="mute-btn" title="Mute Audio">🔊</button>
+        <button onclick="takeScreenshot()" title="Copy game screenshot to clipboard">📸 Shot</button>
+        <button onclick="toggleChatRelay()" id="relay-btn" title="Auto-relay visible DOM chat to Discord">📡 Relay: OFF</button>
+        <button onclick="togglePin()" id="pin-btn" title="Always on top">📌 Pin</button>
+        <button onclick="activeWebview.reload()" title="Reload active game">↻</button>
+        <button class="primary" onclick="toggleSidebar()">Sidebar</button>
+      </div>
+    </div>
+
+    <div id="game-views">
+      <webview
+        id="view-tankpit"
+        class="game-view active"
+        src="https://tankpit.com/play"
+        webpreferences="backgroundThrottling=no">
+      </webview>
+      <webview
+        id="view-utanks"
+        class="game-view"
+        src="https://utanks.io"
+        webpreferences="backgroundThrottling=no">
+      </webview>
+    </div>
+  </div>
+
+  <div id="sidebar-pane">
+    <div id="sidebar-header">💬 Chat &amp; Log</div>
+
+    <!-- DISCORD + IN-GAME FEED (RESIZABLE SPLIT) -->
+    <div id="tab-discord">
+      <!-- TOP HALF: DISCORD -->
+      <div id="discord-top-section">
+        <div class="discord-bar">
+          <span id="channel-status"># connecting...</span>
+          <div class="discord-bar-actions">
+            <button onclick="togglePane('discord')" id="discord-toggle-btn">Hide</button>
+            <button onclick="toggleSettings()">⚙ Settings</button>
+          </div>
+        </div>
+
+        <div id="settings-panel">
+          <label>In-Game Username</label>
+          <input id="cfg-username" type="text" placeholder="Your Tank Name" />
+          <label>Relay Server URL (cPanel)</label>
+          <input id="cfg-relay-url" type="text" placeholder="https://relay.flapflapgabbergoop.lol" />
+          <button onclick="saveSettings()">Save &amp; Reconnect</button>
+        </div>
+
+        <div id="chat-feed">
+          <div class="chat-empty">
+            Connecting to the Discord relay server...
+          </div>
+        </div>
+
+        <div id="macro-panel">
+          <div class="coord-row">
+            <input id="coord-input" type="text" placeholder="Coords e.g. 210,217" />
+            <button onclick="pingCoords()">📍 Ping</button>
+          </div>
+          <div class="macro-buttons">
+            <button onclick="sendMessage('Let\'s team up!')">Team up</button>
+            <button onclick="sendMessage('Make base!')">Make base</button>
+            <button onclick="sendMessage('Need backup!')">Backup</button>
+            <button onclick="sendMessage('Enemy spotted!')">Enemy!</button>
+          </div>
+          <form id="chat-form" onsubmit="handleSend(event)">
+            <input id="chat-input" type="text" placeholder="Message Discord..." />
+            <button id="send-btn" type="submit">Send</button>
+          </form>
+          <div id="send-feedback"></div>
+        </div>
+      </div>
+
+      <div id="chat-splitter" title="Drag to resize • Double-click to reset 50/50"></div>
+
+      <!-- BOTTOM HALF: LIVE IN-GAME MESSAGES -->
+      <div id="game-feed-panel">
+        <div id="game-feed-header">
+          <span>📜 In-Game Messages</span>
+          <div class="feed-header-actions">
+            <button onclick="runOcrScan()" id="ocr-btn">👁 OCR</button>
+            <button onclick="clearGameFeed()">Clear</button>
+            <button onclick="togglePane('game')" id="feed-toggle-btn">Hide</button>
+          </div>
+        </div>
+        <div id="game-feed-list">
+          <div class="feed-entry">
+            <span class="feed-text" style="color:#80848e;">Waiting for messages from Tankpit &amp; uTanks...</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const { ipcRenderer } = require('electron');
+    const { io } = require('socket.io-client');
+    const { createWorker } = require('tesseract.js');
+    const chatFeed = document.getElementById('chat-feed');
+
+    // Live cPanel relay URL
+    const DEFAULT_RELAY_URL = 'https://relay.flapflapgabbergoop.lol';
+
+    let activeGameId = 'tankpit';
+    let activeWebview = document.getElementById('view-tankpit');
+    let socket = null;
+    let zoomLevel = 1.0;
+    let isMuted = false;
+    let isPinned = false;
+    let secondsElapsed = 0;
+    let relayInterval = null;
+    let lastSeenLines = new Set();
+
+    let ocrWorker = null;
+    let ocrBusy = false;
+
+    const hitWatchState = {
+      tankpit: { count: 0, initialized: false },
+      utanks: { count: 0, initialized: false }
+    };
+
+    const gameFeedSeen = {
+      tankpit: new Set(),
+      utanks: new Set()
+    };
+
+    const gameFeedLastTail = {
+      tankpit: [],
+      utanks: []
+    };
+
+    const gameFeedInitialized = {
+      tankpit: false,
+      utanks: false
+    };
+
+    // --- RESIZABLE & HIDEABLE CHAT PANES ---
+    const SPLIT_STORAGE_KEY = 'tp_discord_split_px';
+    const discordSection = document.getElementById('discord-top-section');
+    const gameFeedPanel = document.getElementById('game-feed-panel');
+    const splitter = document.getElementById('chat-splitter');
+
+    function applySavedSplit() {
+      const saved = Number(localStorage.getItem(SPLIT_STORAGE_KEY));
+      const container = document.getElementById('tab-discord');
+      if (!saved || !container) return;
+      const maxHeight = Math.max(110, container.clientHeight - 160);
+      const clamped = Math.min(Math.max(saved, 110), maxHeight);
+      discordSection.style.flex = `0 0 ${clamped}px`;
+      gameFeedPanel.style.flex = '1 1 auto';
+    }
+
+    function resetSplit() {
+      localStorage.removeItem(SPLIT_STORAGE_KEY);
+      discordSection.style.flex = '1 1 0';
+      gameFeedPanel.style.flex = '1 1 0';
+    }
+
+    function syncPaneButtons() {
+      const discordHidden = discordSection.classList.contains('hidden-pane');
+      const gameHidden = gameFeedPanel.classList.contains('hidden-pane');
+      const dBtn = document.getElementById('discord-toggle-btn');
+      const gBtn = document.getElementById('feed-toggle-btn');
+
+      if (dBtn) dBtn.textContent = discordHidden ? 'Show Discord' : 'Hide';
+      if (gBtn) gBtn.textContent = gameHidden ? 'Show Log' : 'Hide';
+      if (splitter) splitter.style.display = (discordHidden || gameHidden) ? 'none' : 'block';
+    }
+
+    function togglePane(which) {
+      const isDiscord = which === 'discord';
+      const target = isDiscord ? discordSection : gameFeedPanel;
+      const other = isDiscord ? gameFeedPanel : discordSection;
+
+      const willHide = !target.classList.contains('hidden-pane');
+      target.classList.toggle('hidden-pane', willHide);
+
+      // Never allow both panes to be hidden at the same time
+      if (willHide && other.classList.contains('hidden-pane')) {
+        other.classList.remove('hidden-pane');
+      }
+
+      syncPaneButtons();
+    }
+
+    function toggleGameFeed() {
+      togglePane('game');
+    }
+
+    (() => {
+      const container = document.getElementById('tab-discord');
+      if (!splitter || !container) return;
+
+      let dragging = false;
+
+      splitter.addEventListener('pointerdown', (e) => {
+        dragging = true;
+        splitter.classList.add('dragging');
+        splitter.setPointerCapture(e.pointerId);
+      });
+
+      splitter.addEventListener('pointermove', (e) => {
+        if (!dragging) return;
+        const rect = container.getBoundingClientRect();
+        const minTop = 110;
+        const maxTop = Math.max(minTop, rect.height - 110);
+        const nextHeight = Math.min(Math.max(e.clientY - rect.top, minTop), maxTop);
+
+        discordSection.style.flex = `0 0 ${Math.round(nextHeight)}px`;
+        gameFeedPanel.style.flex = '1 1 auto';
+      });
+
+      const stopDrag = () => {
+        if (!dragging) return;
+        dragging = false;
+        splitter.classList.remove('dragging');
+        const h = Math.round(discordSection.getBoundingClientRect().height);
+        localStorage.setItem(SPLIT_STORAGE_KEY, String(h));
+      };
+
+      splitter.addEventListener('pointerup', stopDrag);
+      splitter.addEventListener('pointercancel', stopDrag);
+      splitter.addEventListener('dblclick', resetSplit);
+
+      applySavedSplit();
+      syncPaneButtons();
+    })();
+
+    // --- INJECT STYLIZED SCROLLBARS INTO BOTH GAME WEBVIEWS ---
+    const WEBVIEW_SCROLLBAR_CSS = `
+      * { scrollbar-width: thin; scrollbar-color: #3f4147 transparent; }
+      ::-webkit-scrollbar { width: 6px; height: 6px; }
+      ::-webkit-scrollbar-track { background: transparent; }
+      ::-webkit-scrollbar-thumb { background: #3f4147; border-radius: 4px; }
+      ::-webkit-scrollbar-thumb:hover { background: #5865f2; }
+    `;
+
+    ['view-tankpit', 'view-utanks'].forEach(id => {
+      const view = document.getElementById(id);
+      if (view) {
+        view.addEventListener('dom-ready', () => {
+          view.insertCSS(WEBVIEW_SCROLLBAR_CSS).catch(() => {});
+        });
+      }
+    });
+
+    // --- TESSERACT.JS OCR READER ---
+    async function getOcrWorker() {
+      if (!ocrWorker) {
+        ocrWorker = await createWorker('eng');
+      }
+      return ocrWorker;
+    }
+
+    async function runOcrScan() {
+      if (ocrBusy) return;
+      ocrBusy = true;
+
+      const btn = document.getElementById('ocr-btn');
+      if (btn) btn.textContent = '...';
+
+      try {
+        const view = activeWebview;
+        const rect = view.getBoundingClientRect();
+
+        const captureRect = {
+          x: Math.round(rect.x + Math.max(0, rect.width - 260)),
+          y: Math.round(rect.y),
+          width: Math.min(260, Math.round(rect.width)),
+          height: Math.round(rect.height)
+        };
+
+        const dataUrl = await ipcRenderer.invoke('capture-region-dataurl', captureRect);
+        if (!dataUrl) throw new Error('No screenshot returned from capture-region-dataurl');
+
+        const worker = await getOcrWorker();
+        const { data: { text } } = await worker.recognize(dataUrl);
+
+        if (text && /((has )?hit you|shot you|deactivated by|you took \d+ damage)/i.test(text)) {
+          triggerTabAlert(activeGameId);
+        }
+
+        const lines = (text || '')
+          .split('\n')
+          .map(l => l.trim())
+          .filter(l => l.length > 2 && !/^\*+$/.test(l));
+
+        const seen = gameFeedSeen[activeGameId];
+        for (const line of lines) {
+          if (!seen.has(line)) {
+            seen.add(line);
+            appendGameFeed(activeGameId, line);
+          }
+        }
+      } catch (err) {
+        console.error('OCR scan failed:', err);
+        setFeedback(`OCR error: ${err.message}`, true);
+      } finally {
+        ocrBusy = false;
+        if (btn) btn.textContent = '👁 OCR';
+      }
+    }
+
+    // --- UNIFIED LIVE GAME FEED ---
+    function clearGameFeed() {
+      document.getElementById('game-feed-list').innerHTML = '';
+    }
+
+    function appendGameFeed(gameId, line) {
+      const list = document.getElementById('game-feed-list');
+      const isHit = /((has )?hit you|shot you|deactivated by|you took \d+ damage)/i.test(line);
+      const label = gameId === 'tankpit' ? 'Tankpit' : 'uTanks';
+
+      const row = document.createElement('div');
+      row.className = `feed-entry ${gameId}-row${isHit ? ' hit-alert' : ''}`;
+      row.innerHTML = `
+        <div class="feed-meta">
+          <span class="feed-source ${gameId}">${label}${isHit ? ' • HIT' : ''}</span>
+          <span class="feed-time">${formatTime(Date.now())}</span>
+        </div>
+        <div class="feed-text">${escapeHtml(line)}</div>
+      `;
+      list.appendChild(row);
+
+      while (list.children.length > 150) {
+        list.removeChild(list.firstChild);
+      }
+      list.scrollTop = list.scrollHeight;
+    }
+
+    // --- TAB HIT ALERTS ---
+    function triggerTabAlert(gameId) {
+      if (activeGameId === gameId) return;
+      const btn = document.getElementById(`tab-btn-${gameId}`);
+      const badge = document.getElementById(`alert-${gameId}`);
+      if (!btn || !badge) return;
+      btn.classList.add('has-alert');
+      badge.textContent = 'HIT!';
+    }
+
+    function clearTabAlert(gameId) {
+      const btn = document.getElementById(`tab-btn-${gameId}`);
+      const badge = document.getElementById(`alert-${gameId}`);
+      if (btn) btn.classList.remove('has-alert');
+      if (badge) badge.textContent = '!';
+    }
+
+    // --- SMART LOG READER & HIT WATCHER ---
+    function startHitWatcher() {
+      const games = ['tankpit', 'utanks'];
+      const ignorePrefixes = [
+        'Tip (',
+        'X: Active Forces',
+        'Slash: Active Players',
+        'E: Nearest Enemy',
+        'T (R,P,B,O):',
+        'Q: Exit',
+        'No dual shot',
+        '1 missile shot',
+        '1 homing shot',
+        'No extra radar',
+        'Latest design',
+        'Black glass',
+        'skin',
+        'CLICK TO MOVE',
+        'Messages: the small tag'
+      ];
+
+      setInterval(async () => {
+        for (const gameId of games) {
+          const view = document.getElementById(`view-${gameId}`);
+          if (!view) continue;
+          try {
+            const result = await view.executeJavaScript(`
+              (() => {
+                const isTankpit = ${JSON.stringify(gameId)} === 'tankpit';
+                let chatText = '';
+
+                const getCleanText = (el) => {
+                  const clone = el.cloneNode(true);
+                  clone.querySelectorAll('select, option, button').forEach(n => n.remove());
+                  return clone.innerText || '';
+                };
+
+                if (isTankpit) {
+                  const all = Array.from(document.querySelectorAll('div, pre, section, ul'));
+                  const logBox = all.find(n => {
+                    const style = getComputedStyle(n);
+                    const isScrollable = style.overflowY === 'auto' || style.overflowY === 'scroll';
+                    const t = n.innerText || '';
+                    return isScrollable && (
+                      t.includes('***') ||
+                      t.includes('hit you') ||
+                      t.includes('Message sent:') ||
+                      t.includes('You hit ')
+                    ) && !t.includes('Attack the red') && n.scrollHeight > 100 && n.clientHeight > 60;
+                  });
+                  if (logBox) chatText = getCleanText(logBox);
+                } else {
+                  const all = Array.from(document.querySelectorAll('div, pre, section, ul'));
+                  const logBox = all.find(n => {
+                    const style = getComputedStyle(n);
+                    const isScrollable = style.overflowY === 'auto' || style.overflowY === 'scroll';
+                    const t = n.innerText || '';
+                    return isScrollable && !t.includes('Attack the red') && n.scrollHeight > 80 && n.clientHeight > 60 && (
+                      t.includes('shot you') ||
+                      t.includes('You shot') ||
+                      t.includes('entered the field') ||
+                      t.includes('Deactivated by') ||
+                      t.includes('Teleport')
+                    );
+                  });
+                  if (logBox) chatText = getCleanText(logBox);
+                }
+
+                const bodyText = (document.body && document.body.innerText) ? document.body.innerText.toLowerCase() : '';
+                const hitMatches = bodyText.match(/((has )?hit you|shot you|deactivated by|you took \\d+ damage)/g);
+
+                return {
+                  chatText: chatText || '',
+                  hitCount: hitMatches ? hitMatches.length : 0
+                };
+              })();
+            `);
+
+            const state = hitWatchState[gameId];
+            if (!state.initialized) {
+              state.count = result.hitCount;
+              state.initialized = true;
+            } else if (result.hitCount > state.count) {
+              state.count = result.hitCount;
+              triggerTabAlert(gameId);
+            } else if (result.hitCount < state.count) {
+              state.count = result.hitCount;
+            }
+
+            if (!result.chatText) continue;
+
+            const lines = result.chatText
+              .split('\n')
+              .map(l => l.trim())
+              .filter(l =>
+                l &&
+                !/^\*+$/.test(l) &&
+                !/^-+$/.test(l) &&
+                !ignorePrefixes.some(p => l.startsWith(p))
+              );
+
+            if (!lines.length) continue;
+
+            if (!gameFeedInitialized[gameId]) {
+              gameFeedLastTail[gameId] = lines.slice(-200);
+              gameFeedInitialized[gameId] = true;
+              continue;
+            }
+
+            const prev = gameFeedLastTail[gameId];
+            let newLines = [];
+
+            if (lines.length > prev.length) {
+              newLines = lines.slice(prev.length);
+            } else {
+              const anchor = prev.slice(-2).join('\n');
+              const currJoined = lines.join('\n');
+              const anchorIdx = anchor ? currJoined.lastIndexOf(anchor) : -1;
+              if (anchorIdx !== -1) {
+                const after = currJoined.slice(anchorIdx + anchor.length).trim();
+                newLines = after ? after.split('\n').map(s => s.trim()).filter(Boolean) : [];
+              }
+            }
+
+            for (const line of newLines) {
+              appendGameFeed(gameId, line);
+            }
+
+            gameFeedLastTail[gameId] = lines.slice(-200);
+          } catch (_) {
+            // Webview still loading — skip this tick
+          }
+        }
+      }, 1000);
+    }
+
+    // --- GAME TAB SWITCHING ---
+    function switchGame(gameId, btn) {
+      activeGameId = gameId;
+      document.querySelectorAll('.game-tab').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.game-view').forEach((v) => v.classList.remove('active'));
+
+      btn.classList.add('active');
+      clearTabAlert(gameId);
+
+      activeWebview = document.getElementById(`view-${gameId}`);
+      activeWebview.classList.add('active');
+      activeWebview.setAudioMuted(isMuted);
+    }
+
+    // --- STYLIZED DISCORD MARKDOWN & CHAT ---
+    function formatTime(ts) {
+      return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function formatDiscordText(raw) {
+      let text = escapeHtml(raw || '');
+      text = text.replace(/^#{1,3}\s+(.*)$/gm, '<span class="chat-header-line">$1</span>');
+      text = text.replace(/^&gt;\s?(.*)$/gm, '<blockquote>$1</blockquote>');
+      text = text.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+      text = text.replace(/\*(.+?)\*/g, '<em>$1</em>');
+      text = text.replace(/`([^`]+)`/g, '<code>$1</code>');
+      text = text.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+      text = text.replace(/(?<!href=")(https?:\/\/[^\s<]+)/g, (url) => {
+        const label = url.includes('discord.com/channels/') ? 'Open in Discord ↗' : 'Link ↗';
+        return `<a href="${url}" target="_blank">${label}</a>`;
+      });
+      return text.replace(/\n/g, '<br>');
+    }
+
+    function appendMessage(msg) {
+      const empty = chatFeed.querySelector('.chat-empty');
+      if (empty) empty.remove();
+
+      const el = document.createElement('div');
+      el.className = 'chat-msg';
+      el.innerHTML = `
+        <img src="${msg.avatar || ''}" alt="" />
+        <div class="chat-body">
+          <div class="chat-meta">
+            <span class="chat-author ${msg.isBot ? 'bot-name' : ''}">${escapeHtml(msg.author)}</span>
+            ${msg.isBot ? '<span class="chat-bot-tag">Bot</span>' : ''}
+            <span class="chat-time">${formatTime(msg.timestamp)}</span>
+          </div>
+          <div class="chat-text">${formatDiscordText(msg.content)}</div>
+        </div>
+      `;
+      chatFeed.appendChild(el);
+      chatFeed.scrollTop = chatFeed.scrollHeight;
+    }
+
+    // --- SOCKET.IO RELAY CONNECTION (cPanel) ---
+    function connectRelay() {
+      const url = localStorage.getItem('tp_relay_url') || DEFAULT_RELAY_URL;
+      if (socket) {
+        socket.disconnect();
+        socket = null;
+      }
+
+      document.getElementById('channel-status').textContent = '# connecting...';
+      socket = io(url, {
+        transports: ['polling', 'websocket']
+      });
+
+      socket.on('discord-history', ({ channelName, history }) => {
+        document.getElementById('channel-status').textContent = `# ${channelName}`;
+        chatFeed.innerHTML = '';
+        if (!history || !history.length) {
+          chatFeed.innerHTML = '<div class="chat-empty">No recent messages in this channel.</div>';
+        } else {
+          history.forEach(appendMessage);
+        }
+      });
+
+      socket.on('discord-message', (msg) => {
+        appendMessage(msg);
+      });
+
+      socket.on('discord-error', (err) => {
+        document.getElementById('channel-status').textContent = '# relay-error';
+        setFeedback(`Relay error: ${err}`, true);
+        console.error('Relay error:', err);
+      });
+
+      socket.on('connect_error', (err) => {
+        document.getElementById('channel-status').textContent = '# offline';
+        setFeedback(`Connect error: ${err.message}`, true);
+        console.error('Socket connect_error:', err);
+      });
+    }
+
+    function sendMessage(text) {
+      if (!socket || !socket.connected) {
+        setFeedback('Not connected to relay server.', true);
+        return;
+      }
+      const username = localStorage.getItem('tp_username') || 'Tankpit Player';
+      socket.emit('send-message', { username, content: text });
+      setFeedback('Sent!');
+    }
+
+    // --- SETTINGS ---
+    function loadSettings() {
+      document.getElementById('cfg-username').value = localStorage.getItem('tp_username') || '';
+      document.getElementById('cfg-relay-url').value = localStorage.getItem('tp_relay_url') || DEFAULT_RELAY_URL;
+      connectRelay();
+    }
+
+    function saveSettings() {
+      localStorage.setItem('tp_username', document.getElementById('cfg-username').value.trim());
+      localStorage.setItem('tp_relay_url', document.getElementById('cfg-relay-url').value.trim() || DEFAULT_RELAY_URL);
+      toggleSettings();
+      connectRelay();
+      setFeedback('Settings saved!');
+    }
+
+    function toggleSettings() { document.getElementById('settings-panel').classList.toggle('open'); }
+    function toggleSidebar() { document.getElementById('sidebar-pane').classList.toggle('collapsed'); }
+
+    function pingCoords() {
+      const input = document.getElementById('coord-input');
+      const coords = input.value.trim();
+      if (!coords) return;
+      sendMessage(`📍 **[${coords}]** Need backup / regroup here!`);
+      input.value = '';
+    }
+
+    function handleSend(e) {
+      e.preventDefault();
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text) return;
+      sendMessage(text);
+      input.value = '';
+    }
+
+    // --- TOOLBAR ---
+    setInterval(() => {
+      secondsElapsed++;
+      const hrs = String(Math.floor(secondsElapsed / 3600)).padStart(2, '0');
+      const mins = String(Math.floor((secondsElapsed % 3600) / 60)).padStart(2, '0');
+      const secs = String(secondsElapsed % 60).padStart(2, '0');
+      document.getElementById('session-timer').textContent = `${hrs}:${mins}:${secs}`;
+    }, 1000);
+
+    function adjustZoom(delta) {
+      zoomLevel = Math.min(2.0, Math.max(0.5, +(zoomLevel + delta).toFixed(1)));
+      activeWebview.setZoomFactor(zoomLevel);
+      document.getElementById('zoom-label').textContent = `${Math.round(zoomLevel * 100)}%`;
+    }
+    function resetZoom() {
+      zoomLevel = 1.0;
+      activeWebview.setZoomFactor(1.0);
+      document.getElementById('zoom-label').textContent = '100%';
+    }
+    function toggleMute() {
+      isMuted = !isMuted;
+      activeWebview.setAudioMuted(isMuted);
+      document.getElementById('mute-btn').textContent = isMuted ? '🔇' : '🔊';
+    }
+    function togglePin() {
+      isPinned = !isPinned;
+      ipcRenderer.send('toggle-pin', isPinned);
+      document.getElementById('pin-btn').classList.toggle('active', isPinned);
+    }
+    async function takeScreenshot() {
+      const rect = activeWebview.getBoundingClientRect();
+      await ipcRenderer.invoke('take-screenshot', {
+        x: Math.round(rect.x), y: Math.round(rect.y),
+        width: Math.round(rect.width), height: Math.round(rect.height)
+      });
+      setFeedback('Screenshot copied! Paste in Discord.');
+    }
+
+    // --- OPTIONAL DOM CHAT RELAY ---
+    function toggleChatRelay() {
+      const btn = document.getElementById('relay-btn');
+      if (relayInterval) {
+        clearInterval(relayInterval);
+        relayInterval = null;
+        btn.textContent = '📡 Relay: OFF';
+        btn.classList.remove('active');
+        return;
+      }
+
+      btn.textContent = '📡 Relay: ON';
+      btn.classList.add('active');
+      lastSeenLines.clear();
+
+      relayInterval = setInterval(async () => {
+        try {
+          const text = await activeWebview.executeJavaScript(`
+            (() => {
+              const el = document.querySelector('#chat, .chat, #messages, .messages, #log, [class*="chat"], [class*="log"]');
+              return el ? el.innerText : '';
+            })();
+          `);
+          if (!text) return;
+
+          const lines = text
+            .split('\n')
+            .map(l => l.trim())
+            .filter(l => l && !/^\*+$/.test(l) && !l.startsWith('Tip ('));
+
+          for (const line of lines) {
+            if (!lastSeenLines.has(line)) {
+              lastSeenLines.add(line);
+              if (lastSeenLines.size > 20) {
+                sendMessage(line);
+              }
+            }
+          }
+          if (lastSeenLines.size > 200) {
+            lastSeenLines = new Set([...lastSeenLines].slice(-100));
+          }
+        } catch (err) {
+          console.error('Chat read error:', err);
+        }
+      }, 1500);
+    }
+
+    function setFeedback(text, isError = false) {
+      const el = document.getElementById('send-feedback');
+      el.textContent = text;
+      el.style.color = isError ? '#fa777c' : '#23a55a';
+      if (text) setTimeout(() => { el.textContent = ''; }, 3000);
+    }
+
+    loadSettings();
+    startHitWatcher();
+  </script>
+</body>
+</html>
